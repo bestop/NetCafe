@@ -20,5 +20,5 @@ https://github.com/thinkerchan/weekly/
 Demo：
 [https://wk.hijoe.net/](https://wk.hijoe.net/)
 
-![2024-10-05-15518.png](http://hijoe.net/assets/2024-10-05-15518.png)
+![2024-10-05-15518.png](https://hijoe.net/assets/2024-10-05-15518.png)
 

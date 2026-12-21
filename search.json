@@ -1,0 +1,17 @@
+---
+# Served as-is (no theme wrapper): the search index for /search/, rebuilt on every deploy.
+layout: none
+permalink: /search.json
+---
+[
+{%- for post in site.posts -%}
+{
+  "id": {{ post.id | jsonify }},
+  "url": {{ post.url | jsonify }},
+  "title": {{ post.title | strip_html | jsonify }},
+  "date": {{ post.date | date: "%Y-%m-%d" | jsonify }},
+  "tags": {{ post.tags | jsonify }},
+  "text": {{ post.content | strip_html | normalize_whitespace | jsonify }}
+}{%- unless forloop.last -%},{%- endunless -%}
+{%- endfor -%}
+]

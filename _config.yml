@@ -6,37 +6,52 @@ permalink:        /:year/:month/:day/:title/
 
 # Setup
 title:            NetCafe
-description:      Copyright © HiJoe.NET All Rights Reserved.
-url:              http://hijoe.net
+description:      HiJoe 的个人博客 NetCafe：生活随笔、旅行游记与技术笔记。
+copyright:        Copyright © HiJoe.NET All Rights Reserved.
+lang:             zh-CN
+url:              https://hijoe.net
 domain:           hijoe.net
 # email:            joe@gmail.com
 # twitter_username: bestop
 # github_username:  bestop
 github_repo:      https://github.com/bestop/netcafe
-google_analytics: UA-55
+# Google Analytics 4: paste your measurement ID (G-XXXXXXXXXX) to enable the gtag snippet.
+# The old "UA-55" value was removed: Universal Analytics no longer collects data.
+# google_analytics: G-XXXXXXXXXX
 timezone:         America/New_York
-subscribe:        http://feed.hijoe.net
+subscribe:        https://feed.hijoe.net
 baseurl: ""
 theme: minima
+
+# GitHub Pages only enables the plugins listed here. Every entry must be on its
+# whitelist: https://docs.github.com/en/pages/configuring-a-pages-jekyll-site
 plugins:
-  - jekyll-feed
+  - jekyll-feed            # /feed.xml
+  - jekyll-seo-tag         # title / meta / Open Graph / JSON-LD
+  - jekyll-sitemap         # /sitemap.xml (declared in robots.txt)
+  - jekyll-redirect-from    # meta-refresh redirects for moved pages (see notes.html)
+  - jekyll-default-layout   # give posts/pages without a `layout:` the theme wrapper
+
+# Front matter applied automatically.
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+
 exclude:
   - Gemfile
   - Gemfile.lock
   - README.md
   - newpost.rb
   - CNAME
+  - tools/
+
 header_pages:
   - tag.md
   - archive.md
+  - search.html
   - about.md
   - notes.html
   - links.md
- 
-#comments_provider: gitalk
-## https://github.com/gitalk/gitalk#install
-#gitalk:    
-#  owner: bestop    
-#  repo: blog-comments    
-#  clientID: 902761aa4b0965b2b1f5    
-#  clientSecret: 56d2316c736e221f2aca6f6c17cb1050d3b83afd

@@ -1,6 +1,23 @@
-_gh_pages
+# Jekyll build output and caches
 _site
+_gh_pages
 .sass-cache
+.jekyll-cache
 .jekyll-metadata
 _drafts/
+
+# Bundler: never commit the installed gems or local bundle settings
+.bundle/
+vendor/bundle/
+vendor/cache/
+vendor/gems/
+vendor/ruby/
+
+# Node.js, only if something is installed next to tools/sal/build.sh
+node_modules/
+
+# Python byte-code from tools/optimize_images.py
+__pycache__/
+
+# Editor / system files
 .DS_Store

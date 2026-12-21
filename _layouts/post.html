@@ -1,44 +1,67 @@
 ---
 layout: default
 ---
+
 <article class="post" itemscope itemtype="http://schema.org/BlogPosting">
 
   <header class="post-header">
     <h1 class="post-title" itemprop="name headline">{{ page.title | escape }}</h1>
     <p class="post-meta"><time datetime="{{ page.date | date_to_xmlschema }}" itemprop="datePublished">{{ page.date | date: "%b %-d, %Y" }}</time>{% if page.author %} • <span itemprop="author" itemscope itemtype="http://schema.org/Person"><span itemprop="name">{{ page.author }}</span></span>{% endif %}</p>
-     
+
   </header>
 
   <div class="post-content" itemprop="articleBody">
-    {{ content }}
+    {%- include render_content.html body=content -%}
   </div>
 
 </article>
 
 <div class="tags">
-    <div class="pull-right"><a href="{{ site.github_repo }}/edit/master/{{ page.path }}">.</a></div>{% for tag in page.tags %}<a href="/tag/#{{ tag }}">#{{ tag }}</a> {% endfor %}
+    <div class="pull-right"><a href="{{ site.github_repo }}/edit/master/{{ page.path }}" aria-label="在 GitHub 上编辑这篇文章" title="在 GitHub 上编辑">.</a></div>{% for tag in page.tags %}<a href="{{ '/tag/' | relative_url }}#{{ tag | url_encode }}">#{{ tag }}</a> {% endfor %}
 </div>
 <div class="pagination">
   {% if page.previous %}
-  <a  href="{{ page.previous.url }}"> {{ page.previous.title }} 👈🏻</a>
+  <a href="{{ page.previous.url | relative_url }}"> {{ page.previous.title }} 👈🏻</a>
   {% endif %}
   {% if page.next %}
-  <a class="pull-right" href="{{ page.next.url }}"> 👉🏻 {{ page.next.title }} </a>
+  <a class="pull-right" href="{{ page.next.url | relative_url }}"> 👉🏻 {{ page.next.title }} </a>
   {% endif %}
 </div>
 
 <div id="vcomments"></div>
 
-<script src='//unpkg.com/valine/dist/Valine.min.js'></script>
-    <script>
-      new Valine({
-            el: '#vcomments',
-            appId: 'mzfw3YV9kMMlmDam4vrc24NS-gzGzoHsz',
-            appKey: '0TbovJ0AN1Ohp45uHqlBwdsW',
-            notify:false,
-            verify:false,
-            avatar:'mm', 
-            placeholder: 'Say something...' ,
-            visitor: true
-       })
-    </script>
+{%- comment -%}
+  Valine (LeanCloud comments) is only loaded once the comment box approaches the viewport, so
+  readers who never scroll down do not pay for a 167 KB script and a third-party round trip.
+{%- endcomment -%}
+<script>
+  (function () {
+    var target = document.getElementById('vcomments');
+    if (!target) return;
+    var started = false;
+    function init() {
+      if (started) return;
+      started = true;
+      var s = document.createElement('script');
+      s.src = '{{ "/assets/vendor/valine.min.js" | relative_url }}';
+      s.onload = function () {
+        new Valine({
+          el: '#vcomments',
+          appId: 'mzfw3YV9kMMlmDam4vrc24NS-gzGzoHsz',
+          appKey: '0TbovJ0AN1Ohp45uHqlBwdsW',
+          notify: false,
+          verify: false,
+          avatar: 'mm',
+          placeholder: 'Say something...',
+          visitor: true
+        });
+      };
+      document.head.appendChild(s);
+    }
+    if (!('IntersectionObserver' in window)) { init(); return; }
+    var io = new IntersectionObserver(function (entries) {
+      if (entries.some(function (e) { return e.isIntersecting; })) { io.disconnect(); init(); }
+    }, { rootMargin: '600px 0px' });
+    io.observe(target);
+  })();
+</script>

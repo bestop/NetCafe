@@ -1,0 +1,30 @@
+/* Source for /assets/sal.css. After changing class names in sal.html, run tools/sal/build.sh
+   to recompile: the CSS is generated at build time instead of by a 400 KB script in the browser. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .content-auto {
+    content-visibility: auto;
+  }
+  .text-shadow {
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+  .bg-gradient-douyin {
+    background: linear-gradient(135deg, #fe2c55 0%, #000000 100%);
+  }
+  .card-hover {
+    transition: all 0.3s ease;
+  }
+  .card-hover:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  }
+  .animate-pulse-slow {
+    animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  .animate-count {
+    animation: count 1s ease-out;
+  }
+}

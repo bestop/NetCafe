@@ -1,0 +1,27 @@
+{%- comment -%}
+  Article body with loading hints. The first image stays eager (it is usually above the fold and
+  is what the visitor is waiting for); every later image and every iframe is lazy-loaded, so a
+  long post with dozens of (often dead) remote images no longer blocks its own load event.
+
+  Usage: `{% include render_content.html body=post.content %}` (home layout) or without a
+  parameter to process the layout's own `content` (post layout).
+{%- endcomment -%}
+{%- assign body = include.body | default: content -%}
+{%- unless body contains "<iframe loading=" -%}
+  {%- assign body = body | replace: "<iframe ", '<iframe loading="lazy" ' -%}
+{%- endunless -%}
+{%- assign imgs = body | split: "<img " -%}
+{%- if imgs.size > 1 -%}
+  {%- comment -%}The tag text is emitted inside the Liquid expression on purpose: whitespace
+  control on the tag itself would strip the space that follows the tag name.{%- endcomment -%}
+  {{- imgs.first | append: "<img " | append: imgs[1] -}}
+  {%- for img in imgs offset: 2 -%}
+    {%- if img contains "loading=" -%}
+      {{- "<img " | append: img -}}
+    {%- else -%}
+      {{- '<img loading="lazy" decoding="async" ' | append: img -}}
+    {%- endif -%}
+  {%- endfor -%}
+{%- else -%}
+  {{- body -}}
+{%- endif -%}

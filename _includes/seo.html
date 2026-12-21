@@ -1,0 +1,54 @@
+{%- comment -%}
+  Wraps jekyll-seo-tag ({% seo %}) with two fixes that the tag cannot express itself:
+
+  1. A post that opens with an image has an empty text excerpt, so the tag would fall back
+     to the site-wide description. Use the first text of the post as the description instead.
+  2. A post with a self-hosted image gets that image as og:image, so shared links show a preview.
+{%- endcomment -%}
+{%- comment -%}Only documents have a date; pages do not.{%- endcomment -%}
+{%- assign need_desc = false -%}
+{%- assign og_image = nil -%}
+{%- if page.date -%}
+  {%- unless page.description and page.description != "" -%}
+    {%- capture text_desc -%}
+      {{- page.content | strip_html | normalize_whitespace | truncate: 160
+          | replace: '"', '' | replace: "\\", '' | replace: '<', '' | replace: '>', '' -}}
+    {%- endcapture -%}
+    {%- if text_desc != "" and text_desc != "..." -%}{%- assign need_desc = true -%}{%- endif -%}
+  {%- endunless -%}
+
+  {%- unless page.image -%}
+    {%- assign imgs = page.content | split: "<img" -%}
+    {%- if imgs.size > 1 -%}
+      {%- assign first_img = imgs[1] | split: ">" | first -%}
+      {%- assign src_chunks = first_img | split: 'src="' -%}
+      {%- if src_chunks.size > 1 -%}
+        {%- assign first_src = src_chunks[1] | split: '"' | first | strip -%}
+        {%- assign two = first_src | slice: 0, 2 -%}
+        {%- if two == "//" -%}
+          {%- assign first_src = nil -%}
+        {%- endif -%}
+        {%- assign one = first_src | slice: 0, 1 -%}
+        {%- if one == "/" -%}
+          {%- assign og_image = site.url | append: first_src -%}
+        {%- else -%}
+          {%- assign fixed = first_src | replace: "http://hijoe.net/", "https://hijoe.net/" -%}
+          {%- assign fixed_head = fixed | slice: 0, 18 -%}{%- comment -%}"https://hijoe.net/" has 18 characters{%- endcomment -%}
+          {%- if fixed_head == "https://hijoe.net/" -%}{%- assign og_image = fixed -%}{%- endif -%}
+        {%- endif -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endunless -%}
+{%- endif -%}
+
+{%- capture seo_output -%}{% seo %}{%- endcapture -%}
+{%- if need_desc -%}
+  {%- assign seo_output = seo_output | replace: site.description, text_desc -%}
+{%- endif -%}
+{%- if og_image -%}
+  {%- unless seo_output contains "og:image" -%}
+    {%- assign seo_output = seo_output
+          | append: '<meta property="og:image" content="' | append: og_image | append: '" />' -%}
+  {%- endunless -%}
+{%- endif -%}
+{{- seo_output -}}

@@ -110,11 +110,19 @@ function switchTab(tab) {
 
 async function fetchSearchIndex() {
   if (state.searchIndex !== undefined) return state.searchIndex;
-  try {
-    const r = await fetch('/search.json');
-    state.searchIndex = r.ok ? await r.json() : null;
-  } catch (e) { state.searchIndex = null; }
-  return state.searchIndex;
+  // 不让大索引拖住列表：6 秒拿不到就按文件名显示，后台继续尝试
+  const timeout = new Promise((res) => setTimeout(() => res(null), 6000));
+  const p = (async () => {
+    try {
+      const r = await fetch('/search.json');
+      if (!r.ok) return null;
+      const j = await r.json();
+      state.searchIndex = Array.isArray(j) ? j : null;
+      return state.searchIndex;
+    } catch (e) { return null; }
+  })();
+  const fast = await Promise.race([p, timeout]);
+  return fast !== null && fast !== undefined ? fast : null;
 }
 
 async function loadPosts() {

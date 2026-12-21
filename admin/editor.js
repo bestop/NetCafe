@@ -371,7 +371,11 @@ function renderPostEditor(presetDate) {
       <summary>高级：其他 front matter（layout、category 等）</summary>
       <textarea id="f-other" rows="4" spellcheck="false"></textarea>
     </details>
-    <div class="edit-split">
+    <div class="view-toggle" id="view-toggle">
+      <button type="button" id="vt-edit" class="active">✏️ 编辑</button>
+      <button type="button" id="vt-preview">👁 预览</button>
+    </div>
+    <div class="edit-split" id="edit-split">
       <div class="pane-col">
         <div class="pane-label"><span>正文（Markdown）</span><span id="md-stats"></span></div>
         <textarea id="md-input" spellcheck="false"></textarea>
@@ -409,6 +413,9 @@ function renderPostEditor(presetDate) {
     titleEl.addEventListener('input', () => autoSlug(titleEl.value));
   }
   $('btn-save-post').onclick = savePost;
+  const es = $('edit-split'), vte = $('vt-edit'), vtp = $('vt-preview');
+  vte.onclick = () => { es.classList.remove('mobile-hide-edit'); vte.classList.add('active'); vtp.classList.remove('active'); };
+  vtp.onclick = () => { es.classList.add('mobile-hide-edit'); vtp.classList.add('active'); vte.classList.remove('active'); };
   const del = $('btn-del-post');
   if (del) del.onclick = deletePost;
   const view = $('btn-view-post');

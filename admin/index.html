@@ -1,24 +1,285 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
-	<!-- Google Tag Manager -->
-	<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-	new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-	j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-	'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-	})(window,document,'script','dataLayer','GTM-WJRTJ9M');</script>
-	<!-- End Google Tag Manager -->
-  <meta charset="utf-8" />
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>Stastic Jekyll Editor</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="https://editor.stastic.net/admin.css">
-  <script type="text/javascript">window.$crisp=[];window.CRISP_WEBSITE_ID="9c68de1f-7c54-4558-835f-c8ecdab486f1";(function(){d=document;s=d.createElement("script");s.src="https://client.crisp.chat/l.js";s.async=1;d.getElementsByTagName("head")[0].appendChild(s);})();</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>NetCafe 编辑器</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root {
+  --fg: #24292f; --muted: #57606a; --accent: #0969da; --accent-dark: #0550ae;
+  --border: #d0d7de; --bg: #f6f8fa; --card: #ffffff; --danger: #cf222e;
+  --radius: 6px; --shadow: 0 1px 3px rgba(140,149,159,.2);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--sans); color: var(--fg); background: var(--bg); font-size: 14px; }
+button { font-family: inherit; cursor: pointer; }
+.hidden { display: none !important; }
+
+/* ---------- 登录 ---------- */
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow); max-width: 520px; width: 100%; padding: 32px; }
+.login-card h1 { font-size: 20px; margin: 0 0 4px; }
+.login-card .sub { color: var(--muted); margin: 0 0 20px; }
+.login-card ol { padding-left: 20px; margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.login-card code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+  padding: 1px 5px; font-family: var(--mono); font-size: 12px; }
+.token-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.token-row input { flex: 1; }
+.login-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 12px 0 0; }
+.login-error { color: var(--danger); font-size: 13px; margin: 8px 0 0; min-height: 18px; }
+
+/* ---------- 表单元素 ---------- */
+input[type="text"], input[type="password"], input[type="search"], input[type="datetime-local"], textarea, select {
+  font-family: inherit; font-size: 14px; color: var(--fg);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 7px 10px; background: var(--card); outline: none; width: 100%;
+}
+input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(9,105,218,.15); }
+textarea { resize: vertical; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: #f6f8fa;
+  padding: 6px 14px; font-size: 13px; color: var(--fg); white-space: nowrap; }
+.btn:hover { background: #eef1f4; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: #1f883d; border-color: #1f883d; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #1a7f37; }
+.btn.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
+.btn.danger:hover:not(:disabled) { background: #cf222e14; }
+.btn.ghost { border: none; background: none; color: var(--accent); padding: 6px 8px; }
+.btn.ghost:hover { background: #0969da14; }
+
+/* ---------- 布局 ---------- */
+.app { display: flex; flex-direction: column; height: 100vh; }
+.topbar { display: flex; align-items: center; gap: 16px; background: #24292f; color: #fff;
+  padding: 0 16px; height: 52px; flex: none; }
+.brand { font-weight: 600; font-size: 15px; white-space: nowrap; }
+.brand a { color: #fff; text-decoration: none; }
+.brand a:hover { color: #dbeeff; }
+.tabs { display: flex; gap: 4px; height: 100%; }
+.tabs button { background: none; border: none; color: #c9d1d9; font-size: 14px;
+  padding: 0 14px; height: 100%; border-bottom: 2px solid transparent; }
+.tabs button.active { color: #fff; border-bottom-color: #f78166; font-weight: 600; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.branch-box { display: flex; align-items: center; gap: 6px; color: #8b949e; }
+.branch-box input { width: 110px; padding: 4px 8px; font-size: 13px; background: #24292f;
+  color: #fff; border-color: #444c56; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; display: block; }
+.top-link { color: #c9d1d9; text-decoration: none; }
+.top-link:hover { color: #fff; }
+
+main { flex: 1; min-height: 0; }
+.tab-panel { height: 100%; display: flex; min-height: 0; }
+
+/* 列表栏 */
+.list-pane { width: 300px; flex: none; background: var(--card); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0; }
+.list-head { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.post-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
+.post-list li { padding: 8px 10px; border-radius: var(--radius); cursor: pointer; }
+.post-list li:hover { background: #eef1f4; }
+.post-list li.active { background: #ddf4ff; }
+.post-list li.unsaved { box-shadow: inset 3px 0 0 #d29922; }
+.post-list .t { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.post-list .d { display: block; color: var(--muted); font-size: 12px; margin-top: 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-status { padding: 10px 12px; color: var(--muted); font-size: 12px; }
+
+/* 编辑区 */
+.editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.empty-state { margin: auto; color: var(--muted); text-align: center; line-height: 2; }
+.form-grid { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(180px, 1fr); gap: 10px;
+  padding: 14px 16px 4px; }
+.form-grid .full { grid-column: 1 / -1; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.filename-row { padding: 0 16px; }
+.filename-row input { font-family: var(--mono); font-size: 13px; }
+.filename-row .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+details.advanced { padding: 4px 16px 0; }
+details.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; user-select: none; }
+details.advanced textarea { font-family: var(--mono); font-size: 13px; margin-top: 8px; }
+
+.edit-split { flex: 1; display: flex; gap: 10px; padding: 10px 16px; min-height: 220px; }
+.pane-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pane-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+#md-input { flex: 1; font-family: var(--mono); font-size: 14px; line-height: 1.7; min-height: 160px; }
+.preview { flex: 1; overflow-y: auto; background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px 20px; min-height: 160px; }
+
+.editor-foot { flex: none; display: flex; align-items: center; gap: 10px;
+  border-top: 1px solid var(--border); background: var(--card); padding: 10px 16px; }
+.save-status { color: var(--muted); font-size: 13px; margin-left: auto; }
+.save-status a { color: var(--accent); }
+
+/* 预览排版（模仿文章页） */
+.md-body { line-height: 1.85; font-size: 15px; overflow-wrap: break-word; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4 { margin: 1.4em 0 .5em; line-height: 1.3; }
+.md-body h1 { font-size: 1.55em; } .md-body h2 { font-size: 1.35em; }
+.md-body h3 { font-size: 1.18em; } .md-body h4 { font-size: 1.05em; }
+.md-body p { margin: .8em 0; }
+.md-body img { max-width: 100%; height: auto; border-radius: 4px; }
+.md-body a { color: var(--accent); }
+.md-body blockquote { margin: 1em 0; padding: .2em 1em; border-left: 4px solid var(--border);
+  color: var(--muted); background: #f6f8fa; border-radius: 0 4px 4px 0; }
+.md-body pre { background: #f6f8fa; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+.md-body code { font-family: var(--mono); font-size: .9em; background: #eff1f3;
+  border-radius: 4px; padding: .15em .4em; }
+.md-body pre code { background: none; padding: 0; }
+.md-body hr { border: none; border-top: 1px solid var(--border); margin: 1.6em 0; }
+.md-body table { border-collapse: collapse; }
+.md-body td, .md-body th { border: 1px solid var(--border); padding: 6px 10px; }
+.md-body iframe { max-width: 100%; aspect-ratio: 16 / 9; height: auto; border-radius: 4px; }
+
+/* 页面 tab */
+.raw-textarea { flex: 1; font-family: var(--mono); font-size: 13.5px; line-height: 1.7; min-height: 200px; }
+.raw-wrap { flex: 1; display: flex; flex-direction: column; padding: 10px 16px; min-height: 0; }
+
+/* 图片 tab */
+.images-panel { flex: 1; overflow-y: auto; padding: 20px; max-width: 900px; width: 100%; margin: 0 auto; }
+.dropzone { border: 2px dashed var(--border); border-radius: 10px; padding: 40px 20px;
+  text-align: center; color: var(--muted); cursor: pointer; background: var(--card); }
+.dropzone.dragover { border-color: var(--accent); background: #ddf4ff; }
+.dropzone .big { font-size: 15px; color: var(--fg); margin-bottom: 6px; }
+.queue { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+.q-row { display: flex; gap: 14px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px; align-items: flex-start; flex-wrap: wrap; }
+.q-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; background: #eff1f3; flex: none; }
+.q-info { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+.q-info .sizes { font-size: 12px; color: var(--muted); }
+.q-info .sizes b { color: #1a7f37; }
+.q-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.q-done { font-size: 13px; color: #1a7f37; line-height: 1.7; word-break: break-all; }
+.q-done a { color: var(--accent); }
+
+/* toast */
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: #24292f; color: #fff; padding: 10px 18px; border-radius: 8px;
+  font-size: 13px; box-shadow: var(--shadow); opacity: 0; pointer-events: none;
+  transition: opacity .25s; max-width: 86vw; z-index: 99; }
+.toast.show { opacity: 1; }
+.toast.error { background: var(--danger); }
+.toast a { color: #dbeeff; }
+
+/* 移动端 */
+.hamburger { display: none; background: none; border: none; color: #fff; font-size: 20px; padding: 4px 8px; }
+.view-toggle { display: none; }
+@media (max-width: 860px) {
+  .brand span { display: none; }
+  .hamburger { display: block; }
+  .list-pane { position: fixed; z-index: 30; top: 52px; bottom: 0; left: 0; width: min(84vw, 320px);
+    transform: translateX(-100%); transition: transform .2s; box-shadow: 0 0 30px rgba(0,0,0,.25); }
+  .list-pane.open { transform: none; }
+  .form-grid { grid-template-columns: 1fr; }
+  .edit-split { flex-direction: column; }
+  .view-toggle { display: flex; border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; margin-bottom: 8px; }
+  .view-toggle button { flex: 1; border: none; background: var(--card); padding: 7px; font-size: 13px; }
+  .view-toggle button.active { background: #ddf4ff; font-weight: 600; }
+  .mobile-hide-preview .preview { display: none; }
+  .mobile-hide-edit .pane-col:first-child { display: none; }
+  .top-right .top-link { display: none; }
+}
+</style>
 </head>
 <body>
-  <span class="stastic-loader stastic-centered-message">Redirecting to Stastic admin...</span>
-  <script>
-    window.location.href = 'https://editor.stastic.net/admin.html?path=NetCafe/master&referrer=' + window.location.href
-  </script>
+
+<!-- 登录 -->
+<div id="login" class="login-wrap hidden">
+  <div class="login-card">
+    <h1>NetCafe 编辑器</h1>
+    <p class="sub">在浏览器里直接编辑 hijoe.net 的文章、页面和图片，保存即提交到 GitHub。</p>
+    <ol>
+      <li>打开 GitHub → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b></li>
+      <li>Repository access 选 <code>Only select repositories</code> → <code>bestop/NetCafe</code></li>
+      <li>Permissions 里给 <code>Contents</code> 勾选 <code>Read and write</code>（其余保持默认）</li>
+      <li>生成后把以 <code>github_pat_</code> 开头的令牌粘贴到下面</li>
+    </ol>
+    <div class="token-row">
+      <input type="password" id="token-input" placeholder="github_pat_…" autocomplete="off">
+      <button class="btn primary" id="btn-login">登录</button>
+    </div>
+    <p class="login-error" id="login-error"></p>
+    <p class="login-note">令牌只保存在本浏览器的 localStorage，不经过任何第三方服务器；所有读写直接与 api.github.com 通信。用完可点右上角「退出」清除。</p>
+  </div>
+</div>
+
+<!-- 主应用 -->
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <button class="hamburger" id="btn-menu" title="列表">☰</button>
+    <div class="brand"><a href="https://hijoe.net/" target="_blank" rel="noopener">NetCafe</a><span> 编辑器</span></div>
+    <nav class="tabs">
+      <button data-tab="posts" class="active">文章</button>
+      <button data-tab="pages">页面</button>
+      <button data-tab="images">图片</button>
+    </nav>
+    <div class="top-right">
+      <span class="branch-box">分支 <input type="text" id="branch-input" title="在哪个分支上提交"></span>
+      <a class="top-link" id="repo-link" target="_blank" rel="noopener">仓库</a>
+      <img class="avatar" id="avatar" alt="">
+      <button class="btn ghost" id="btn-logout" style="color:#c9d1d9">退出</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 文章 -->
+    <section id="tab-posts" class="tab-panel">
+      <aside class="list-pane" id="posts-pane">
+        <div class="list-head">
+          <input type="search" id="post-filter" placeholder="搜索标题 / 标签…" autocomplete="off">
+          <button class="btn" id="btn-new-post" style="width:100%">＋ 新建文章</button>
+        </div>
+        <ul class="post-list" id="post-list"></ul>
+        <div class="list-status" id="post-count"></div>
+      </aside>
+      <section class="editor-pane" id="post-editor">
+        <div class="empty-state">从左侧选择一篇文章，<br>或点击「＋ 新建文章」。</div>
+      </section>
+    </section>
+
+    <!-- 页面 -->
+    <section id="tab-pages" class="tab-panel hidden">
+      <aside class="list-pane">
+        <div class="list-head"><b style="font-size:13px">站内页面</b></div>
+        <ul class="post-list" id="page-list"></ul>
+      </aside>
+      <section class="editor-pane">
+        <div class="empty-state" id="page-empty">从左侧选择一个页面进行编辑。</div>
+        <div class="raw-wrap hidden" id="page-editor-wrap">
+          <div class="pane-label"><span id="page-name-label"></span></div>
+          <textarea class="raw-textarea" id="raw-input" spellcheck="false"></textarea>
+        </div>
+        <div class="editor-foot hidden" id="page-foot">
+          <button class="btn primary" id="btn-save-page">保存页面</button>
+          <span class="save-status" id="page-status"></span>
+        </div>
+      </section>
+    </section>
+
+    <!-- 图片 -->
+    <section id="tab-images" class="tab-panel hidden">
+      <div class="images-panel">
+        <div class="dropzone" id="dropzone">
+          <div class="big">拖拽图片到这里，或点击选择文件</div>
+          <div>上传前自动处理：长边超过 1600px 缩到 1600px、JPEG 重编码（去除 EXIF / GPS 定位信息）</div>
+        </div>
+        <input type="file" id="file-input" accept="image/*" multiple class="hidden">
+        <div class="queue" id="queue"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="editor.js" defer></script>
 </body>
 </html>

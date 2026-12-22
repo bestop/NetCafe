@@ -21,6 +21,7 @@ const state = {
   current: null,                       // {kind:'post'|'page', ...}
   pageFile: null,                      // {name, path, sha}
   pages: [], assetNames: null,
+  openSeq: 0,                          // 打开文件的序号：慢网络下只有最后一次点击生效
 };
 
 const $ = (id) => document.getElementById(id);
@@ -161,6 +162,17 @@ async function tryLogin() {
   const b = localStorage.getItem(LS_BRANCH) || 'master';
   $('branch-input').value = b;
   state.branch = b;
+  // 分支输入自动补全
+  api('GET', `/repos/${REPO}/branches?per_page=100`)
+    .then((bs) => {
+      const dl = $('branch-list');
+      dl.innerHTML = '';
+      for (const br of bs) {
+        const o = document.createElement('option');
+        o.value = br.name;
+        dl.appendChild(o);
+      }
+    }).catch(() => {});
   switchTab('posts');
   loadPosts();
 }
@@ -334,38 +346,58 @@ function confirmDiscard() {
   return !isDirty() || confirm('当前内容尚未保存，确定放弃修改？');
 }
 
+// 脏状态为事件驱动：任何输入都置脏；打开/保存成功复位。
+// 不做文本比对——buildFM 的字段顺序可能与用户原文不同，比对会误报。
 function isDirty() {
-  const c = state.current;
-  if (!c) return false;
-  if (c.kind === 'page') return c.origText !== $('raw-input').value;
-  if (c.raw) return c.origText !== $('rawpost-input').value;
-  return c.origText !== collectPostText().text;
+  return !!(state.current && state.current.dirty);
+}
+
+function markDirty() {
+  if (state.current) state.current.dirty = true;
+  updateDirtyFlag();
 }
 
 async function openPost(p) {
   if (!confirmDiscard()) return;
+  const seq = ++state.openSeq;
   try {
     const j = await api('GET',
       `/repos/${REPO}/contents/${encPath(p.path)}?ref=${encodeURIComponent(state.branch)}`);
+    if (seq !== state.openSeq) return; // 已被更新的点击取代
     const text = unb64(j.content);
     p.sha = j.sha; // 同步列表里的 sha
     if (/\.html$/i.test(p.name)) {
       // HTML 旧文：整篇源码编辑
       state.current = {
         kind: 'post', raw: true, isNew: false, path: p.path, sha: j.sha, name: p.name,
-        url: p.url, title: p.title, origText: text, prevTitle: p.title,
+        url: p.url, title: p.title, origText: text, prevTitle: p.title, dirty: false,
       };
       renderRawPostEditor();
+      const dr = checkDraft();
+      if (dr) showDraftBar($('post-editor'), dr, (d) => {
+        if ($('rawpost-input')) { $('rawpost-input').value = d.text || ''; markDirty(); }
+      });
     } else {
       const { fm, body } = splitFM(text);
       const { managed, other } = parseFM(fm);
       state.current = {
         kind: 'post', isNew: false, path: p.path, sha: j.sha, name: p.name,
         title: managed.title, tags: managed.tags, description: managed.description,
-        other, body, origText: text, prevTitle: managed.title || p.title,
+        other, body, origText: text, prevTitle: managed.title || p.title, dirty: false,
       };
       renderPostEditor();
+      const dr = checkDraft();
+      if (dr) showDraftBar($('post-editor'), dr, (d) => {
+        if (!$('f-title')) return;
+        $('f-title').value = d.title || '';
+        $('f-tags').value = d.tags || '';
+        $('f-desc').value = d.desc || '';
+        $('f-other').value = d.other || '';
+        $('md-input').value = d.body || '';
+        updatePreview(); updateStats(); markDirty();
+      });
     }
+    updateDirtyFlag();
     renderPostList($('post-filter').value);
   } catch (e) { toast('打开失败：' + e.message, true); }
 }
@@ -378,11 +410,25 @@ function newPost() {
   state.current = {
     kind: 'post', isNew: true, sha: null,
     filename: '', title: '', tags: [], description: '',
-    other: 'layout: post', body: '', origText: null, prevTitle: null,
+    other: 'layout: post', body: '', origText: null, prevTitle: null, dirty: true,
   };
   renderPostEditor(date);
-  $('post-filename').focus();
+  $('f-title').focus();
   renderPostList($('post-filter').value);
+  const dr = checkDraft();
+  if (dr) showDraftBar($('post-editor'), dr, (d) => {
+    if (!$('f-title')) return;
+    $('f-title').value = d.title || '';
+    $('f-tags').value = d.tags || '';
+    $('f-desc').value = d.desc || '';
+    $('f-other').value = d.other || '';
+    $('md-input').value = d.body || '';
+    if (d.filename && $('post-filename')) {
+      $('post-filename').value = d.filename;
+      $('post-filename').dataset.touched = '1';
+    }
+    updatePreview(); updateStats(); markDirty();
+  });
 }
 
 function postUrl(name) {
@@ -412,13 +458,14 @@ function renderRawPostEditor() {
     </div>`;
   const ta = $('rawpost-input');
   ta.value = c.origText;
-  ta.addEventListener('input', updateDirtyFlag);
+  ta.addEventListener('input', markDirty);
   wireImageInsert(ta);
   $('btn-save-post').onclick = savePost;
   $('btn-del-post').onclick = deletePost;
   $('btn-view-post').onclick = () => {
     window.open(SITE + (c.url || postUrl(c.name)), '_blank', 'noopener');
   };
+  updateDirtyFlag();
 }
 
 function renderPostEditor(presetDate) {
@@ -455,22 +502,28 @@ function renderPostEditor(presetDate) {
       <textarea id="f-other" rows="4" spellcheck="false"></textarea>
     </details>
     <div class="view-toggle" id="view-toggle">
-      <button type="button" id="vt-edit" class="active">✏️ 编辑</button>
-      <button type="button" id="vt-preview">👁 预览</button>
+      <button type="button" data-vm="edit">✏️ 编辑</button>
+      <button type="button" data-vm="dual">◫ 双栏</button>
+      <button type="button" data-vm="preview">👁 预览</button>
     </div>
     <div class="edit-split" id="edit-split">
-      <div class="pane-col">
-        <div class="pane-label"><span>正文（Markdown）</span>
-          <span style="display:flex;gap:8px;align-items:center">
-            <button class="btn ghost" id="btn-ins-img" type="button" style="padding:2px 8px;font-size:12px">📷 插入图片</button>
-            <span id="md-stats"></span>
-          </span>
+      <div class="pane-col edit-col">
+        <div class="md-toolbar">
+          <button type="button" data-md="bold" title="加粗（Ctrl+B）"><b>B</b></button>
+          <button type="button" data-md="italic" title="斜体（Ctrl+I）"><i>I</i></button>
+          <button type="button" data-md="h2" title="小节标题">H</button>
+          <button type="button" data-md="link" title="链接">🔗</button>
+          <button type="button" data-md="code" title="代码">{ }</button>
+          <button type="button" data-md="list" title="列表">•—</button>
+          <button type="button" data-md="quote" title="引用">❝</button>
+          <span class="sep"></span>
+          <button type="button" id="btn-ins-img" title="上传本地图片并插入光标处">📷 图片</button>
+          <span class="md-stats" id="md-stats"></span>
         </div>
         <textarea id="md-input" spellcheck="false"></textarea>
         <input type="file" id="inline-file-input" accept="image/*" multiple class="hidden">
       </div>
-      <div class="pane-col">
-        <div class="pane-label"><span>预览</span></div>
+      <div class="pane-col preview-col">
         <div class="preview"><div class="md-body" id="md-preview"></div></div>
       </div>
     </div>
@@ -489,9 +542,9 @@ function renderPostEditor(presetDate) {
   inputEl.value = c.body || '';
   updatePreview(); updateStats();
 
-  const markDirty = () => { updateDirtyFlag(); };
+  const markDirtyHandler = () => markDirty();
   for (const el of [titleEl, tagsEl, descEl, otherEl, inputEl])
-    el.addEventListener('input', markDirty);
+    el.addEventListener('input', markDirtyHandler);
   let pv = null;
   inputEl.addEventListener('input', () => {
     updateStats();
@@ -502,9 +555,40 @@ function renderPostEditor(presetDate) {
     titleEl.addEventListener('input', () => autoSlug(titleEl.value));
   }
   $('btn-save-post').onclick = savePost;
-  const es = $('edit-split'), vte = $('vt-edit'), vtp = $('vt-preview');
-  vte.onclick = () => { es.classList.remove('mobile-hide-edit'); vte.classList.add('active'); vtp.classList.remove('active'); };
-  vtp.onclick = () => { es.classList.add('mobile-hide-edit'); vtp.classList.add('active'); vte.classList.remove('active'); };
+  // 三态视图：仅编辑 / 双栏 / 仅预览（手机默认仅编辑，桌面默认双栏）
+  const es = $('edit-split');
+  const setView = (mode) => {
+    es.classList.toggle('hide-preview', mode === 'edit');
+    es.classList.toggle('hide-edit', mode === 'preview');
+    for (const b of document.querySelectorAll('#view-toggle [data-vm]'))
+      b.classList.toggle('active', b.dataset.vm === mode);
+  };
+  setView(matchMedia('(max-width: 860px)').matches ? 'edit' : 'dual');
+  for (const b of document.querySelectorAll('#view-toggle [data-vm]'))
+    b.onclick = () => setView(b.dataset.vm);
+  // Markdown 工具栏
+  for (const b of document.querySelectorAll('.md-toolbar [data-md]')) {
+    b.onclick = () => {
+      const k = b.dataset.md;
+      if (k === 'bold') taWrap(inputEl, '**', '**');
+      else if (k === 'italic') taWrap(inputEl, '*', '*');
+      else if (k === 'h2') taPrefix(inputEl, '## ');
+      else if (k === 'link') taWrap(inputEl, '[', '](https://)', '链接文字');
+      else if (k === 'code') {
+        const sel = inputEl.value.slice(inputEl.selectionStart, inputEl.selectionEnd);
+        if (sel.includes('\n')) taWrap(inputEl, '\n```\n', '\n```\n');
+        else taWrap(inputEl, '`', '`');
+      }
+      else if (k === 'list') taPrefix(inputEl, '- ');
+      else if (k === 'quote') taPrefix(inputEl, '> ');
+    };
+  }
+  inputEl.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'b') { e.preventDefault(); taWrap(inputEl, '**', '**'); }
+    else if (k === 'i') { e.preventDefault(); taWrap(inputEl, '*', '*'); }
+  });
   wireImageInsert(inputEl);
   const del = $('btn-del-post');
   if (del) del.onclick = deletePost;
@@ -514,6 +598,7 @@ function renderPostEditor(presetDate) {
     window.open(SITE + u, '_blank', 'noopener');
   };
   if (c.statusMsg) $('post-status').innerHTML = c.statusMsg;
+  updateDirtyFlag();
 }
 
 function autoSlug(title) {
@@ -544,14 +629,91 @@ function updateStats() {
   if (el) el.textContent = v ? `${n} 字` : '';
 }
 
+/* ================= 草稿自动保存 ================= */
+
+const draftKey = () => state.current
+  ? 'netcafe_draft|' + state.branch + '|' + (state.current.isNew ? '__new__' : state.current.path)
+  : null;
+
+function collectDraft() {
+  if (!state.current) return null;
+  if (state.current.kind === 'page') return { text: $('raw-input') ? $('raw-input').value : '' };
+  if (state.current.raw) return { text: $('rawpost-input') ? $('rawpost-input').value : '' };
+  return {
+    title: $('f-title') ? $('f-title').value : '',
+    tags: $('f-tags') ? $('f-tags').value : '',
+    desc: $('f-desc') ? $('f-desc').value : '',
+    other: $('f-other') ? $('f-other').value : '',
+    body: $('md-input') ? $('md-input').value : '',
+    filename: state.current.isNew && $('post-filename') ? $('post-filename').value : undefined,
+  };
+}
+
+let draftTimer = null;
+function scheduleDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    if (!state.current || !isDirty()) return;
+    const key = draftKey();
+    const d = collectDraft();
+    if (!key || !d) return;
+    if (state.current.isNew && !d.title && !d.body) return; // 空白新建不存草稿
+    if (d.text !== undefined && !d.text.trim()) return; // 空白源码不存草稿
+    try { localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: d })); } catch (e) { /* 空间满等异常忽略 */ }
+  }, 1200);
+}
+
+function clearDraft() {
+  const key = draftKey();
+  if (key) localStorage.removeItem(key);
+}
+
+function checkDraft() {
+  const key = draftKey();
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    return j && j.ts && j.data ? j : null;
+  } catch (e) { return null; }
+}
+
+function showDraftBar(pane, draft, onRestore) {
+  const bar = document.createElement('div');
+  bar.className = 'draft-bar';
+  const when = document.createElement('span');
+  when.className = 'when';
+  const mins = Math.max(1, Math.round((Date.now() - draft.ts) / 60000));
+  when.textContent = '⏳ 发现 ' + mins + ' 分钟前的未保存草稿';
+  const restore = document.createElement('button');
+  restore.className = 'btn primary'; restore.style.padding = '4px 12px';
+  restore.textContent = '恢复草稿';
+  const discard = document.createElement('button');
+  discard.className = 'btn ghost';
+  discard.textContent = '丢弃';
+  bar.append(when, restore, discard);
+  restore.onclick = () => { onRestore(draft.data); bar.remove(); toast('草稿已恢复'); };
+  discard.onclick = () => { clearDraft(); bar.remove(); };
+  pane.prepend(bar);
+}
+
 function updateDirtyFlag() {
+  const dirty = isDirty();
+  document.title = (dirty ? '● ' : '') + 'NetCafe 编辑器';
+  const sb = $('btn-save-post');
+  if (sb) sb.disabled = !dirty;
+  const pb = $('btn-save-page');
+  if (pb) pb.disabled = !dirty;
   const li = document.querySelector('#post-list li.active');
-  if (li) li.classList.toggle('unsaved', isDirty());
+  if (li) li.classList.toggle('unsaved', dirty);
+  scheduleDraft();
 }
 
 async function savePost() {
   const c = state.current;
   if (!c) return;
+  if (!c.isNew && !isDirty()) { toast('内容没有变化'); return; }
   if (c.raw) {
     // HTML 旧文：整篇原样提交
     const text = $('rawpost-input').value;
@@ -565,12 +727,14 @@ async function savePost() {
       const item = state.posts.find((p) => p.path === c.path);
       if (item) item.sha = c.sha;
       c.origText = text;
+      c.dirty = false;
+      clearDraft();
       $('post-status').innerHTML = '✓ 已提交 · <a href="' + res.commit.html_url +
         '" target="_blank" rel="noopener">查看 commit</a> · Pages 约 1–3 分钟后更新';
-      updateDirtyFlag();
       toast('已保存 ✓');
     } catch (e) { toast('保存失败：' + e.message, true); }
-    btn.disabled = false; btn.textContent = '保存并提交';
+    btn.textContent = '保存并提交';
+    updateDirtyFlag();
     return;
   }
   const data = collectPostText();
@@ -602,6 +766,7 @@ async function savePost() {
     c.title = data.title; c.tags = data.tags; c.description = data.desc;
     c.other = data.other; c.body = data.body;
     c.origText = data.text;
+    c.dirty = false;
     c.prevTitle = data.title;
     const commitUrl = res.commit ? res.commit.html_url : '';
     const viewUrl = postUrl(path.split('/').pop());
@@ -624,13 +789,15 @@ async function savePost() {
       $('post-status').innerHTML = c.statusMsg;
       updateDirtyFlag();
     }
+    clearDraft();
     toast('已保存 ✓');
   } catch (e) {
     if (e.status === 409)
       $('post-status').textContent = '⚠ 内容冲突：GitHub 上的文件比加载时新（可能刚在别处编辑过）。请复制本地修改，刷新页面后重试。';
     toast('保存失败：' + e.message, true);
   }
-  btn.disabled = false; btn.textContent = '保存并提交';
+  btn.textContent = '保存并提交';
+  updateDirtyFlag();
 }
 
 async function deletePost() {
@@ -808,26 +975,35 @@ async function openPage(f) {
   if (state.current && state.current.kind === 'page' && isDirty()) {
     if (!confirmDiscard()) return;
   } else if (state.current && state.current.kind === 'post' && !confirmDiscard()) return;
+  const seq = ++state.openSeq;
   try {
     const j = await api('GET',
       `/repos/${REPO}/contents/${encPath(f.path)}?ref=${encodeURIComponent(state.branch)}`);
+    if (seq !== state.openSeq) return;
     const text = unb64(j.content);
     state.pageFile = { name: f.name, path: f.path, sha: j.sha };
-    state.current = { kind: 'page', origText: text };
+    state.current = { kind: 'page', origText: text, dirty: false };
     $('page-empty').classList.add('hidden');
     $('page-editor-wrap').classList.remove('hidden');
     $('page-foot').classList.remove('hidden');
     $('page-name-label').textContent = f.path;
     $('raw-input').value = text;
     $('page-status').textContent = '';
+    updateDirtyFlag();
+    const dr = checkDraft();
+    if (dr) showDraftBar($('page-editor-wrap'), dr, (d) => {
+      $('raw-input').value = d.text || '';
+      markDirty();
+    });
   } catch (e) { toast('打开失败：' + e.message, true); }
 }
 
 async function savePage() {
   const f = state.pageFile;
   if (!f) return;
+  if (!isDirty()) { toast('内容没有变化'); return; }
   const text = $('raw-input').value;
-  const btn = $('btn-save-page'); btn.disabled = true;
+  const btn = $('btn-save-page'); btn.disabled = true; btn.textContent = '提交中…';
   try {
     const res = await api('PUT', `/repos/${REPO}/contents/${encPath(f.path)}`, {
       message: `编辑器：更新 ${f.name}`, content: b64(text),
@@ -835,6 +1011,8 @@ async function savePage() {
     });
     f.sha = res.content.sha;
     state.current.origText = text;
+    state.current.dirty = false;
+    clearDraft();
     $('page-status').innerHTML = '✓ 已提交 · <a href="' + res.commit.html_url +
       '" target="_blank" rel="noopener">查看 commit</a> · Pages 约 1–3 分钟后更新';
     toast('已保存 ✓');
@@ -842,10 +1020,38 @@ async function savePage() {
     if (e.status === 409) $('page-status').textContent = '⚠ 内容冲突，请刷新后重试。';
     toast('保存失败：' + e.message, true);
   }
-  btn.disabled = false;
+  btn.textContent = '保存页面';
+  updateDirtyFlag();
 }
 
 /* ================= 编辑器内插入图片 ================= */
+
+// 用前后缀包裹选中文本（无选中时插入占位文字）
+function taWrap(ta, before, after, placeholder) {
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const sel = ta.value.slice(s, e) || placeholder || '';
+  ta.value = ta.value.slice(0, s) + before + sel + after + ta.value.slice(e);
+  ta.selectionStart = s + before.length;
+  ta.selectionEnd = s + before.length + sel.length;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.focus();
+}
+
+// 给选区涉及的每一行加/去前缀
+function taPrefix(ta, prefix) {
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const ls = ta.value.lastIndexOf('\n', s - 1) + 1;
+  let le = ta.value.indexOf('\n', e);
+  if (le === -1) le = ta.value.length;
+  const lines = ta.value.slice(ls, le).split('\n');
+  const all = lines.every((l) => l.startsWith(prefix));
+  const out = lines.map((l) => (all ? l.slice(prefix.length) : prefix + l)).join('\n');
+  ta.value = ta.value.slice(0, ls) + out + ta.value.slice(le);
+  ta.selectionStart = ls;
+  ta.selectionEnd = ls + out.length;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.focus();
+}
 
 // 在光标处插入文本（前后自动补空行），并把光标移到插入内容之后
 function insertTextAtCursor(ta, text) {
@@ -1061,6 +1267,25 @@ function insertMd(row) {
   switchTab('posts');
 }
 
+/* ================= 主题（深浅色） ================= */
+
+function applyThemeIcon() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  for (const id of ['btn-theme', 'btn-theme-login'])
+    if ($(id)) $(id).textContent = dark ? '☀️' : '🌙';
+}
+
+function initTheme() {
+  applyThemeIcon();
+  for (const id of ['btn-theme', 'btn-theme-login'])
+    if ($(id)) $(id).onclick = () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('netcafe_admin_theme', next);
+      applyThemeIcon();
+    };
+}
+
 /* ================= 杂项 ================= */
 
 let toastTimer = null;
@@ -1074,20 +1299,31 @@ function toast(msg, isErr = false) {
 }
 
 function initEvents() {
+  initTheme();
   $('btn-oauth').onclick = startOAuth;
   const cpBtn = $('btn-copy-cmd');
   if (cpBtn) cpBtn.onclick = () => navigator.clipboard
     .writeText($('wrangler-cmd').textContent)
     .then(() => { cpBtn.textContent = '已复制 ✓'; setTimeout(() => (cpBtn.textContent = '复制'), 1500); });
-  $('btn-login').onclick = () => {
-    const t = $('token-input').value.trim();
+  const ti = $('token-input'), bl = $('btn-login');
+  const syncLoginBtn = () => { bl.disabled = !ti.value.trim(); };
+  ti.addEventListener('input', syncLoginBtn);
+  syncLoginBtn();
+  $('btn-eye').onclick = () => {
+    const show = ti.type === 'password';
+    ti.type = show ? 'text' : 'password';
+    $('btn-eye').textContent = show ? '🙈' : '👁';
+  };
+  bl.onclick = () => {
+    const t = ti.value.trim();
     if (!t) return;
     state.token = t;
     localStorage.setItem(LS_TOKEN, t);
     $('login-error').textContent = '';
-    tryLogin();
+    bl.disabled = true; bl.textContent = '登录中…';
+    tryLogin().finally(() => { bl.textContent = '登录'; syncLoginBtn(); });
   };
-  $('token-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-login').click(); });
+  ti.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-login').click(); });
   $('btn-logout').onclick = () => { if (confirm('退出并清除浏览器里保存的令牌？')) logout(); };
   for (const btn of document.querySelectorAll('.tabs button'))
     btn.onclick = () => switchTab(btn.dataset.tab);
@@ -1108,6 +1344,7 @@ function initEvents() {
   $('post-filter').addEventListener('input', (e) => renderPostList(e.target.value));
   $('btn-new-post').onclick = newPost;
   $('btn-save-page').onclick = savePage;
+  $('raw-input').addEventListener('input', markDirty);
 
   // 菜单（移动端）
   $('btn-menu').onclick = () => $('posts-pane').classList.toggle('open');

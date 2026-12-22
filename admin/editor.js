@@ -79,9 +79,11 @@ function initAuth() {
 function showLogin() {
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
-  $('oauth-note').textContent = (OAUTH.clientId && OAUTH.redirectUri)
-    ? '将跳转到 github.com 输入账号密码并授权一次，然后自动回到这里。令牌只保存在本浏览器。'
-    : '尚未启用（需要一次性配置，点按钮查看方法）。';
+  const ok = !!(OAUTH.clientId && OAUTH.redirectUri);
+  $('oauth-section').open = ok; // 配好后自动展开为一键授权入口
+  $('oauth-note').textContent = ok
+    ? '点上面按钮将跳转到 github.com 授权一次，然后自动回到这里。令牌只保存在本浏览器。'
+    : '尚未启用（需一次性配置，点按钮查看方法）。';
   $('oauth-setup').classList.add('hidden');
 }
 

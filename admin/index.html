@@ -231,7 +231,7 @@ details.advanced textarea { font-family: var(--mono); font-size: 13px; margin-to
         <li>创建 <a href="https://github.com/settings/developers/new" target="_blank" rel="noopener">GitHub OAuth App</a>：Homepage 填 <code>https://hijoe.net/</code>，Callback URL 先留空（第 2 步部署完再回来填）</li>
         <li>部署授权网关（需要免费 <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare 账号</a>），在仓库 <code>tools/auth-gateway/</code> 目录执行：
           <div class="cmd-line">
-            <code id="wrangler-cmd">npm i -g wrangler && wrangler login && wrangler secret put CLIENT_ID && wrangler secret put CLIENT_SECRET && wrangler deploy</code>
+            <code id="wrangler-cmd">npm i -g wrangler && wrangler login && wrangler deploy && wrangler secret put CLIENT_ID && wrangler secret put CLIENT_SECRET</code>
             <button class="btn ghost" id="btn-copy-cmd" type="button">复制</button>
           </div>
         </li>

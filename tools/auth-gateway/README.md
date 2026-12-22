@@ -29,13 +29,18 @@ secret**。
 ```sh
 npm install -g wrangler
 wrangler login                       # 浏览器里授权 Cloudflare
-cd tools/auth-gateway
-wrangler secret put CLIENT_ID        # 粘贴上面的 Client ID
-wrangler secret put CLIENT_SECRET    # 粘贴 Client secret
-wrangler deploy
+cd tools/auth-gateway                # wrangler.toml 和 worker.js 必须在当前目录
+wrangler deploy                      # 先部署，拿到 Worker 网址
+wrangler secret put CLIENT_ID        # 出现提示后粘贴 Client ID，回车
+wrangler secret put CLIENT_SECRET    # 粘贴 Client secret，回车
 ```
 
-部署成功会输出 `https://netcafe-auth.<你的子域>.workers.dev`。
+`wrangler deploy` 成功会输出
+`Published netcafe-auth ... https://netcafe-auth.<你的子域>.workers.dev`——
+这就是你的网关地址，后面要用它两次（OAuth App 回调 + 编辑器常量）。
+
+提示：`wrangler secret put` 输入时终端不显示任何字符（不回显），直接粘贴后回车即可；
+填错了重新执行同一条命令覆盖即可。
 
 > 不想装 wrangler 也可以：Cloudflare 仪表盘 → Workers & Pages → Create →
 > 粘贴 worker.js 内容，在 Settings → Variables 里添加 CLIENT_ID、

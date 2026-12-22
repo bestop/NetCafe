@@ -396,11 +396,13 @@ function renderRawPostEditor() {
   const c = state.current;
   const pane = $('post-editor');
   pane.innerHTML = `
-    <div style="padding:14px 16px 0;font-size:13px;color:var(--muted)">
-      <span style="font-family:var(--mono)">${c.path}</span> — HTML 旧文，以源码方式编辑
+    <div style="padding:14px 16px 0;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px">
+      <span style="font-family:var(--mono);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.path}</span>
+      <button class="btn" id="btn-ins-img" type="button" style="font-size:12px;padding:3px 10px;flex:none">📷 插入图片</button>
     </div>
     <div class="raw-wrap" style="padding-top:10px">
       <textarea class="raw-textarea" id="rawpost-input" spellcheck="false"></textarea>
+      <input type="file" id="inline-file-input" accept="image/*" multiple class="hidden">
     </div>
     <div class="editor-foot">
       <button class="btn primary" id="btn-save-post">保存并提交</button>
@@ -411,6 +413,7 @@ function renderRawPostEditor() {
   const ta = $('rawpost-input');
   ta.value = c.origText;
   ta.addEventListener('input', updateDirtyFlag);
+  wireImageInsert(ta);
   $('btn-save-post').onclick = savePost;
   $('btn-del-post').onclick = deletePost;
   $('btn-view-post').onclick = () => {
@@ -457,8 +460,14 @@ function renderPostEditor(presetDate) {
     </div>
     <div class="edit-split" id="edit-split">
       <div class="pane-col">
-        <div class="pane-label"><span>正文（Markdown）</span><span id="md-stats"></span></div>
+        <div class="pane-label"><span>正文（Markdown）</span>
+          <span style="display:flex;gap:8px;align-items:center">
+            <button class="btn ghost" id="btn-ins-img" type="button" style="padding:2px 8px;font-size:12px">📷 插入图片</button>
+            <span id="md-stats"></span>
+          </span>
+        </div>
         <textarea id="md-input" spellcheck="false"></textarea>
+        <input type="file" id="inline-file-input" accept="image/*" multiple class="hidden">
       </div>
       <div class="pane-col">
         <div class="pane-label"><span>预览</span></div>
@@ -496,6 +505,7 @@ function renderPostEditor(presetDate) {
   const es = $('edit-split'), vte = $('vt-edit'), vtp = $('vt-preview');
   vte.onclick = () => { es.classList.remove('mobile-hide-edit'); vte.classList.add('active'); vtp.classList.remove('active'); };
   vtp.onclick = () => { es.classList.add('mobile-hide-edit'); vtp.classList.add('active'); vte.classList.remove('active'); };
+  wireImageInsert(inputEl);
   const del = $('btn-del-post');
   if (del) del.onclick = deletePost;
   const view = $('btn-view-post');
@@ -767,16 +777,26 @@ function updatePreview() {
 
 async function loadPages() {
   try {
-    const root = await api('GET', `/repos/${REPO}/contents/?ref=${encodeURIComponent(state.branch)}`);
-    state.pages = root.filter((f) => f.type === 'file' &&
-      (/\.md$/i.test(f.name) || f.name === '_config.yml'));
+    const [root, adminDir] = await Promise.all([
+      api('GET', `/repos/${REPO}/contents/?ref=${encodeURIComponent(state.branch)}`),
+      api('GET', `/repos/${REPO}/contents/admin?ref=${encodeURIComponent(state.branch)}`)
+        .catch(() => []),
+    ]);
+    state.pages = [
+      ...root.filter((f) => f.type === 'file' && (/\.md$/i.test(f.name) || f.name === '_config.yml')),
+      ...adminDir.filter((f) => f.type === 'file' && /^(editor\.js|index\.html)$/i.test(f.name)),
+    ];
     const listEl = $('page-list');
     listEl.innerHTML = '';
+    const label = (f) => f.name === '_config.yml' ? '⚙ _config.yml（站点配置）'
+      : f.name === 'editor.js' ? '🛠 admin/editor.js（编辑器自身·OAUTH 常量）'
+      : f.name === 'index.html' ? '🛠 admin/index.html（编辑器页面）' : f.name;
+    const sub = (f) => f.path.startsWith('admin/') ? '编辑器文件' : '根目录文件';
     for (const f of [...state.pages].sort((a, b) => (a.name === '_config.yml' ? -1 : 0) - (b.name === '_config.yml' ? -1 : 0))) {
       const li = document.createElement('li');
       const t = document.createElement('span'); t.className = 't';
-      t.textContent = f.name === '_config.yml' ? '⚙ _config.yml（站点配置）' : f.name;
-      const d = document.createElement('span'); d.className = 'd'; d.textContent = '根目录文件';
+      t.textContent = label(f);
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = sub(f);
       li.append(t, d);
       li.onclick = () => openPage(f);
       listEl.appendChild(li);
@@ -823,6 +843,70 @@ async function savePage() {
     toast('保存失败：' + e.message, true);
   }
   btn.disabled = false;
+}
+
+/* ================= 编辑器内插入图片 ================= */
+
+// 在光标处插入文本（前后自动补空行），并把光标移到插入内容之后
+function insertTextAtCursor(ta, text) {
+  const pad = ta.value && !ta.value.slice(0, ta.selectionStart).endsWith('\n') ? '\n\n' : '';
+  const after = ta.value.slice(ta.selectionStart);
+  const pad2 = after.startsWith('\n') || !after ? '' : '\n\n';
+  const pos = ta.selectionStart;
+  ta.value = ta.value.slice(0, pos) + pad + text + pad2 + after;
+  ta.selectionStart = ta.selectionEnd = pos + pad.length + text.length + pad2.length;
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  ta.focus();
+}
+
+// 选择/拖拽的本地图片：处理 → 上传 GitHub → 插入光标处
+async function uploadAndInsertImages(files) {
+  const imgs = files.filter((f) => /^image\//i.test(f.type));
+  if (!imgs.length) { toast('只支持图片文件', true); return; }
+  if (!state.current || (state.current.kind !== 'post')) { toast('先打开一篇文章再插入图片', true); return; }
+  if (!state.assetNames) await loadAssetNames();
+  const ta = state.current.raw ? $('rawpost-input') : $('md-input');
+  if (!ta) return;
+  const btn = $('btn-ins-img');
+  const label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '上传中…'; }
+  try {
+    for (const f of imgs) {
+      const r = await processImage(f);
+      const ext = (r.file.name.match(/\.[^.]+$/) || ['.img'])[0].toLowerCase();
+      const name = autoAssetName(ext);
+      const buf = await r.file.arrayBuffer();
+      let bin = '';
+      const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i += 0x8000)
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      await api('PUT', `/repos/${REPO}/contents/${encPath('assets/' + name)}`, {
+        message: `编辑器：上传图片 ${name}`,
+        content: btoa(bin), branch: state.branch,
+      });
+      state.assetNames.add(name);
+      const snippet = state.current.raw
+        ? `<img src="${SITE}/assets/${name}" loading="lazy" alt="">`
+        : mdSnippet(name);
+      insertTextAtCursor(ta, snippet);
+      toast(`已上传并插入 ${name}` + (r.note ? '（' + r.note + '）' : ''));
+    }
+  } catch (e) { toast('上传失败：' + e.message, true); }
+  if (btn) { btn.disabled = false; btn.textContent = label; }
+}
+
+// 给编辑器 textarea 挂「插入图片」按钮与拖放
+function wireImageInsert(ta) {
+  const btn = $('btn-ins-img'), fi = $('inline-file-input');
+  if (!ta || !btn || !fi) return;
+  btn.onclick = () => fi.click();
+  fi.onchange = () => { uploadAndInsertImages([...fi.files]); fi.value = ''; };
+  for (const ev of ['dragenter', 'dragover'])
+    ta.addEventListener(ev, (e) => { e.preventDefault(); ta.classList.add('drop-hint'); });
+  for (const ev of ['dragleave', 'drop'])
+    ta.addEventListener(ev, (e) => { e.preventDefault(); ta.classList.remove('drop-hint'); });
+  ta.addEventListener('drop', (e) =>
+    uploadAndInsertImages([...e.dataTransfer.files].filter((f) => /^image\//i.test(f.type))));
 }
 
 /* ================= 图片 tab ================= */
@@ -973,14 +1057,8 @@ function insertMd(row) {
   if (!state.current || state.current.kind !== 'post' || !$('md-input')) {
     toast('先在「文章」里打开一篇文章，再插入图片', true); return;
   }
-  const ta = $('md-input');
-  const s = mdSnippet(row.name);
-  const pos = ta.selectionStart || ta.value.length;
-  ta.value = ta.value.slice(0, pos) + (pos > 0 && ta.value[pos - 1] !== '\n' ? '\n\n' : '') + s +
-    (ta.value.slice(pos).startsWith('\n') ? '' : '\n\n') + ta.value.slice(pos);
-  ta.dispatchEvent(new Event('input'));
+  insertTextAtCursor($('md-input'), mdSnippet(row.name));
   switchTab('posts');
-  ta.focus();
 }
 
 /* ================= 杂项 ================= */

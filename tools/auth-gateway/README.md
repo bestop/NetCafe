@@ -68,6 +68,18 @@ wrangler secret put CLIENT_SECRET    # 粘贴 Client secret，回车
 → 授权页应显示你的 OAuth App 名字和 public_repo 权限 → Authorize → 回到编辑
 器并自动登录。
 
+## 常见问题
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| GitHub 授权时报 `redirect_uri mismatch` | OAuth App 的 Authorization callback URL 没改成 Worker 地址（结尾必须是 `/callback`），改完立即生效，不用重新部署 |
+| 授权回来提示「换取令牌失败」 | `CLIENT_SECRET` 填错——重跑 `wrangler secret put CLIENT_SECRET` 覆盖 |
+| `wrangler secret put` 粘贴时屏幕没反应 | 正常（不回显），直接回车即可 |
+| `wrangler login` 卡住没反应 | 手动复制终端里打印的长网址，在浏览器打开 |
+| `wrangler deploy` 报 Node 版本错误 | 到 [nodejs.org](https://nodejs.org/) 装 LTS 版（18+）后重开终端 |
+| `workers.dev` 打不开或很慢 | 部分网络环境限制。可在 Cloudflare 给 Worker 绑定自定义域（需把 hijoe.net 的 DNS 接入 Cloudflare 管理） |
+| 编辑器登录页没出现一键授权按钮 | `admin/editor.js` 顶部 `OAUTH` 常量没填或没填全；保存后等 Pages 构建完（1–3 分钟）强刷页面 |
+
 ## 安全说明
 
 - client_secret 只存在于 Worker 的加密环境变量里，前端和仓库都不含它

@@ -27,6 +27,12 @@ button { font-family: inherit; cursor: pointer; }
   box-shadow: var(--shadow); max-width: 520px; width: 100%; padding: 32px; }
 .login-card h1 { font-size: 20px; margin: 0 0 4px; }
 .login-card .sub { color: var(--muted); margin: 0 0 20px; }
+.oauth-btn { width: 100%; padding: 10px; font-size: 14px; }
+.login-divider { display: flex; align-items: center; gap: 12px; color: var(--muted);
+  font-size: 12px; margin: 16px 0; }
+.login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+#pat-section summary { cursor: pointer; color: var(--muted); font-size: 13px; user-select: none; }
+#pat-section[open] summary { margin-bottom: 12px; }
 .login-card ol { padding-left: 20px; margin: 0 0 16px; color: var(--muted); font-size: 13px; }
 .login-card code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
   padding: 1px 5px; font-family: var(--mono); font-size: 12px; }
@@ -209,18 +215,27 @@ details.advanced textarea { font-family: var(--mono); font-size: 13px; margin-to
   <div class="login-card">
     <h1>NetCafe 编辑器</h1>
     <p class="sub">在浏览器里直接编辑 hijoe.net 的文章、页面和图片，保存即提交到 GitHub。</p>
-    <ol>
-      <li>打开 GitHub → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b></li>
-      <li>Repository access 选 <code>Only select repositories</code> → <code>bestop/NetCafe</code></li>
-      <li>Permissions 里给 <code>Contents</code> 勾选 <code>Read and write</code>（其余保持默认）</li>
-      <li>生成后把以 <code>github_pat_</code> 开头的令牌粘贴到下面</li>
-    </ol>
-    <div class="token-row">
-      <input type="password" id="token-input" placeholder="github_pat_…" autocomplete="off">
-      <button class="btn primary" id="btn-login">登录</button>
-    </div>
+
+    <button class="btn primary oauth-btn" id="btn-oauth">使用 GitHub 登录</button>
+    <p class="login-note" id="oauth-note">将跳转到 github.com 输入账号密码并授权一次，然后自动回到这里。令牌只保存在本浏览器。</p>
+
+    <div class="login-divider" id="login-divider"><span>或</span></div>
+
+    <details id="pat-section">
+      <summary>使用 Personal Access Token 登录（高级）</summary>
+      <ol>
+        <li>GitHub → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b></li>
+        <li>Repository access 选 <code>Only select repositories</code> → <code>bestop/NetCafe</code></li>
+        <li>Permissions 给 <code>Contents</code> 勾选 <code>Read and write</code>（其余默认）</li>
+        <li>把以 <code>github_pat_</code> 开头的令牌粘贴到下面</li>
+      </ol>
+      <div class="token-row">
+        <input type="password" id="token-input" placeholder="github_pat_…" autocomplete="off">
+        <button class="btn primary" id="btn-login">登录</button>
+      </div>
+    </details>
     <p class="login-error" id="login-error"></p>
-    <p class="login-note">令牌只保存在本浏览器的 localStorage，不经过任何第三方服务器；所有读写直接与 api.github.com 通信。用完可点右上角「退出」清除。</p>
+    <p class="login-note">PAT 方式的令牌可限定为「仅本仓库 Contents 读写」，权限更小。两种方式都不经过任何第三方服务器，读写直连 api.github.com。</p>
   </div>
 </div>
 

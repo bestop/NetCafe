@@ -6,6 +6,14 @@ const SITE = 'https://hijoe.net';
 const API = 'https://api.github.com';
 const LS_TOKEN = 'netcafe_admin_token';
 const LS_BRANCH = 'netcafe_admin_branch';
+const LS_OAUTH_STATE = 'netcafe_oauth_state';
+
+// OAuth「使用 GitHub 登录」配置——部署 tools/auth-gateway/ 后填写（详见其 README）。
+// 两者都是公开信息（client_id 本来就随前端发布）；不填时登录页只显示 PAT 方式。
+const OAUTH = {
+  clientId: '',            // 例 'Iv1.xxxxxxxxxxxxxxxx'
+  redirectUri: '',         // 例 'https://netcafe-auth.<子域>.workers.dev/callback'
+};
 
 const state = {
   token: null, user: null, branch: 'master', tab: 'posts',
@@ -32,7 +40,14 @@ async function api(method, path, body, opts = {}) {
     method, headers,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 401) { logout(false); throw new ApiError(401, '令牌已失效或无权限，请重新登录'); }
+  if (res.status === 401) {
+    // 令牌已失效：清掉并回到登录页（不刷新页面，避免无效令牌导致无限重载循环）
+    localStorage.removeItem(LS_TOKEN);
+    state.token = null;
+    showLogin();
+    $('login-error').textContent = '令牌已失效（可能被撤销或过期），请重新登录。';
+    throw new ApiError(401, '令牌已失效或无权限，请重新登录');
+  }
   if (!res.ok) {
     let msg = res.status + ' ' + res.statusText;
     try { const j = await res.json(); if (j.message) msg = j.message; } catch (e) { /* ignore */ }
@@ -56,6 +71,7 @@ const unb64 = (b64str) => decodeURIComponent(escape(atob(String(b64str).replace(
 /* ================= 登录 ================= */
 
 function initAuth() {
+  if (handleOAuthCallback() === 'ok') { tryLogin(); return; }
   const saved = localStorage.getItem(LS_TOKEN);
   if (saved) { state.token = saved; tryLogin(); } else showLogin();
 }
@@ -63,6 +79,61 @@ function initAuth() {
 function showLogin() {
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
+  const ok = !!(OAUTH.clientId && OAUTH.redirectUri);
+  $('btn-oauth').classList.toggle('hidden', !ok);
+  $('oauth-note').classList.toggle('hidden', !ok);
+  $('login-divider').classList.toggle('hidden', !ok);
+}
+
+/* ================= OAuth 登录（授权网关见 tools/auth-gateway/） ================= */
+
+function buildAuthorizeUrl(state) {
+  return 'https://github.com/login/oauth/authorize?' + new URLSearchParams({
+    client_id: OAUTH.clientId,
+    redirect_uri: OAUTH.redirectUri,
+    scope: 'public_repo',
+    state,
+  }).toString();
+}
+
+function startOAuth() {
+  if (!(OAUTH.clientId && OAUTH.redirectUri)) { toast('OAuth 登录未配置，请用 PAT 方式', true); return; }
+  const rnd = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) + '-' + Date.now();
+  sessionStorage.setItem(LS_OAUTH_STATE, rnd);
+  location.href = buildAuthorizeUrl(rnd);
+}
+
+const OAUTH_ERRORS = {
+  access_denied: '你在 GitHub 上拒绝了授权',
+  missing_code: 'GitHub 没有返回授权码',
+  exchange_failed: '授权网关换取令牌失败（请检查 Worker 的 CLIENT_SECRET / ADMIN_URL）',
+};
+
+// 处理授权网关带回来的 #token=…&state=… 或 #auth_error=…
+function handleOAuthCallback() {
+  const hash = location.hash;
+  if (!hash || hash.length < 2) return false;
+  const params = new URLSearchParams(hash.slice(1));
+  const clean = () => history.replaceState(null, '', location.pathname + location.search);
+
+  if (params.get('auth_error')) {
+    const err = params.get('auth_error');
+    clean();
+    $('login-error').textContent = '授权登录失败：' + (OAUTH_ERRORS[err] || err);
+    return true;
+  }
+  const token = params.get('token');
+  if (!token) return false;
+  clean();
+  const expected = sessionStorage.getItem(LS_OAUTH_STATE);
+  sessionStorage.removeItem(LS_OAUTH_STATE);
+  if (!expected || params.get('state') !== expected) {
+    $('login-error').textContent = '授权返回的 state 校验失败（回调可能过期或伪造），令牌已忽略，请重新登录。';
+    return true;
+  }
+  state.token = token;
+  localStorage.setItem(LS_TOKEN, token);
+  return 'ok';
 }
 
 async function tryLogin() {
@@ -916,6 +987,7 @@ function toast(msg, isErr = false) {
 }
 
 function initEvents() {
+  $('btn-oauth').onclick = startOAuth;
   $('btn-login').onclick = () => {
     const t = $('token-input').value.trim();
     if (!t) return;

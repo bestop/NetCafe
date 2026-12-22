@@ -45,6 +45,12 @@ layout: default
       var s = document.createElement('script');
       s.src = '{{ "/assets/vendor/valine.min.js" | relative_url }}';
       s.onload = function () {
+        var commentPath = location.pathname;
+        {%- assign legacy = site.data['legacy-comment-paths'][page.url] %}
+        {%- if legacy %}
+        // 文章改过名：评论和浏览计数仍按改名前的地址存取（见 _data/legacy-comment-paths.yml）
+        commentPath = {{ legacy | jsonify }};
+        {%- endif %}
         new Valine({
           el: '#vcomments',
           appId: 'mzfw3YV9kMMlmDam4vrc24NS-gzGzoHsz',
@@ -53,6 +59,7 @@ layout: default
           verify: false,
           avatar: 'mm',
           placeholder: 'Say something...',
+          path: commentPath,
           visitor: true
         });
       };

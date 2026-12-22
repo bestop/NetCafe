@@ -28,6 +28,11 @@ button { font-family: inherit; cursor: pointer; }
 .login-card h1 { font-size: 20px; margin: 0 0 4px; }
 .login-card .sub { color: var(--muted); margin: 0 0 20px; }
 .oauth-btn { width: 100%; padding: 10px; font-size: 14px; }
+.oauth-setup { background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 14px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.oauth-setup ol { padding-left: 20px; margin: 8px 0 0; display: grid; gap: 8px; }
+.cmd-line { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; }
+.cmd-line code { flex: 1; word-break: break-all; font-size: 12px; }
 .login-divider { display: flex; align-items: center; gap: 12px; color: var(--muted);
   font-size: 12px; margin: 16px 0; }
 .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
@@ -218,6 +223,22 @@ details.advanced textarea { font-family: var(--mono); font-size: 13px; margin-to
 
     <button class="btn primary oauth-btn" id="btn-oauth">使用 GitHub 登录</button>
     <p class="login-note" id="oauth-note">将跳转到 github.com 输入账号密码并授权一次，然后自动回到这里。令牌只保存在本浏览器。</p>
+
+    <div class="oauth-setup hidden" id="oauth-setup">
+      <p style="margin:0"><b>首次启用需要 3 步（约 5 分钟，只需一次）</b>——完整说明见仓库的
+        <a href="https://github.com/bestop/NetCafe/blob/master/tools/auth-gateway/README.md" target="_blank" rel="noopener">tools/auth-gateway/README.md</a>：</p>
+      <ol>
+        <li>创建 <a href="https://github.com/settings/developers/new" target="_blank" rel="noopener">GitHub OAuth App</a>：Homepage 填 <code>https://hijoe.net/</code>，Callback URL 先留空（第 2 步部署完再回来填）</li>
+        <li>部署授权网关（需要免费 <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare 账号</a>），在仓库 <code>tools/auth-gateway/</code> 目录执行：
+          <div class="cmd-line">
+            <code id="wrangler-cmd">npm i -g wrangler && wrangler login && wrangler secret put CLIENT_ID && wrangler secret put CLIENT_SECRET && wrangler deploy</code>
+            <button class="btn ghost" id="btn-copy-cmd" type="button">复制</button>
+          </div>
+        </li>
+        <li>把 OAuth App 的 <b>Client ID</b> 和 Worker 的回调地址填进 <code>admin/editor.js</code> 顶部的 <code>OAUTH</code> 常量——可以先展开下面「Personal Access Token」登录本编辑器，在「页面」标签里直接编辑保存，无需动命令行</li>
+      </ol>
+      <p style="margin:8px 0 0">配好后这个按钮即可一键登录；PAT 方式永久保留为备用。</p>
+    </div>
 
     <div class="login-divider" id="login-divider"><span>或</span></div>
 

@@ -79,10 +79,10 @@ function initAuth() {
 function showLogin() {
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
-  const ok = !!(OAUTH.clientId && OAUTH.redirectUri);
-  $('btn-oauth').classList.toggle('hidden', !ok);
-  $('oauth-note').classList.toggle('hidden', !ok);
-  $('login-divider').classList.toggle('hidden', !ok);
+  $('oauth-note').textContent = (OAUTH.clientId && OAUTH.redirectUri)
+    ? '将跳转到 github.com 输入账号密码并授权一次，然后自动回到这里。令牌只保存在本浏览器。'
+    : '尚未启用（需要一次性配置，点按钮查看方法）。';
+  $('oauth-setup').classList.add('hidden');
 }
 
 /* ================= OAuth 登录（授权网关见 tools/auth-gateway/） ================= */
@@ -97,7 +97,14 @@ function buildAuthorizeUrl(state) {
 }
 
 function startOAuth() {
-  if (!(OAUTH.clientId && OAUTH.redirectUri)) { toast('OAuth 登录未配置，请用 PAT 方式', true); return; }
+  if (!(OAUTH.clientId && OAUTH.redirectUri)) {
+    // 未配置：展开页内一次性配置指引
+    const box = $('oauth-setup');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden'))
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
   const rnd = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()) + '-' + Date.now();
   sessionStorage.setItem(LS_OAUTH_STATE, rnd);
   location.href = buildAuthorizeUrl(rnd);
@@ -988,6 +995,10 @@ function toast(msg, isErr = false) {
 
 function initEvents() {
   $('btn-oauth').onclick = startOAuth;
+  const cpBtn = $('btn-copy-cmd');
+  if (cpBtn) cpBtn.onclick = () => navigator.clipboard
+    .writeText($('wrangler-cmd').textContent)
+    .then(() => { cpBtn.textContent = '已复制 ✓'; setTimeout(() => (cpBtn.textContent = '复制'), 1500); });
   $('btn-login').onclick = () => {
     const t = $('token-input').value.trim();
     if (!t) return;

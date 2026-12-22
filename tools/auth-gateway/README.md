@@ -54,6 +54,9 @@ wrangler deploy
    ```
    这两个都是公开信息（client_id 本来就随前端发布），改完提交即生效。
 
+   不想动命令行的话：用 PAT 登录 https://hijoe.net/admin/ → 「页面」标签 →
+   打开 `admin/editor.js` → 填好两个值 → 保存，1–3 分钟后生效。
+
 ### 4. 测试
 
 打开 https://hijoe.net/admin/ → 点「使用 GitHub 登录」→ GitHub 输入账号密码
